@@ -68,10 +68,10 @@
 
 <dialog id="dlg">
   <h2 style="margin:0;color:var(--cyan)">Settings</h2>
-  <label for="gkey">Gemini API key (Google AI Studio)</label>
-  <input id="gkey" type="password" placeholder="AIza..." autocomplete="off">
+  <label for="gkey">Gemini API key (nayi AQ. key)</label>
+  <input id="gkey" type="password" placeholder="AQ...." autocomplete="off">
   <label for="gmodel">Gemini model</label>
-  <input id="gmodel" placeholder="gemini-2.5-flash" autocomplete="off">
+  <input id="gmodel" placeholder="khaali chhodo (sabse naya khud chunega)" autocomplete="off">
   <small>Key sirf is phone mein save hoti hai. Ise GitHub mein kabhi mat daalna.</small>
   <label for="contacts">Contacts (naam=number, har line mein ek)</label>
   <textarea id="contacts" rows="4" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit" placeholder="Rahul=+919876543210"></textarea>
@@ -191,13 +191,31 @@ async function askAI(text){
   await askGemini(text);
 }
 const hist = [];
+const GBASE = 'https://generativelanguage.googleapis.com/v1beta/';
+const cleanKey = k => (k || '').replace(/[\s"'`]/g, '');
+// Model naam khaali ho to key se sabse naya Gemini flash model khud dhundh leta hai.
+async function pickModel(key){
+  const saved = store.get('gmodel').trim(); if(saved) return saved;
+  const cached = store.get('gmodel_auto'); if(cached) return cached;
+  const r = await fetch(GBASE + 'models?pageSize=200', {headers:{'x-goog-api-key':key}});
+  const d = await r.json();
+  if(!r.ok) throw new Error((d.error && d.error.message) || r.status);
+  const list = (d.models || [])
+    .filter(m => /^models\/gemini-\d+(\.\d+)?-flash$/.test(m.name) && (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map(m => m.name.replace('models/',''))
+    .sort((x,y) => parseFloat(y.split('-')[1]) - parseFloat(x.split('-')[1]));
+  if(!list.length) throw new Error('Koi Gemini flash model nahi mila. Settings mein model ka naam daalo.');
+  store.set('gmodel_auto', list[0]); return list[0];
+}
 async function askGemini(text){
-  const key = store.get('gkey'), model = store.get('gmodel') || 'gemini-2.5-flash';
+  const key = cleanKey(store.get('gkey'));
   if(!key){ say('sys','Sir, iske liye Settings mein Gemini API key daaliye.'); return; }
+  if(!/^(AQ\.|AIza)/.test(key)){ say('sys','Key AQ. se shuru honi chahiye. Poori key dobara copy karke Settings mein daalo.'); return; }
   statusEl.textContent = 'Soch raha hoon...';
   hist.push({role:'user',parts:[{text}]});
   try{
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+    const model = await pickModel(key);
+    const r = await fetch(`${GBASE}models/${encodeURIComponent(model)}:generateContent`,{
       method:'POST',
       headers:{'content-type':'application/json','x-goog-api-key':key},
       body:JSON.stringify({
@@ -206,7 +224,11 @@ async function askGemini(text){
       })
     });
     const d = await r.json();
-    if(!r.ok) throw new Error((d.error && d.error.message) || r.status);
+    if(!r.ok){
+      if(r.status === 404) store.set('gmodel_auto','');
+      if(r.status === 401 || r.status === 403) throw new Error('Key galat ya adhoori hai. AI Studio se nayi key banao aur poori copy karo.');
+      throw new Error((d.error && d.error.message) || r.status);
+    }
     const out = d.candidates[0].content.parts.map(p=>p.text||'').join('').replace(/[*#`_]/g,'');
     hist.push({role:'model',parts:[{text:out}]});
     speak(out);
@@ -261,7 +283,7 @@ $('#bar').onsubmit = e => { e.preventDefault(); const v = $('#txt').value.trim()
 const dlg = $('#dlg');
 $('#gear').onclick = () => { $('#gkey').value = store.get('gkey'); $('#gmodel').value = store.get('gmodel'); $('#contacts').value = store.get('contacts'); $('#upi').value = store.get('upi'); dlg.showModal(); };
 $('#cancel').onclick = () => dlg.close();
-$('#save').onclick = () => { store.set('gkey',$('#gkey').value.trim()); store.set('gmodel',$('#gmodel').value.trim()); store.set('contacts',$('#contacts').value); store.set('upi',$('#upi').value); dlg.close(); say('sys','Settings save ho gayi.'); };
+$('#save').onclick = () => { store.set('gkey',cleanKey($('#gkey').value)); store.set('gmodel_auto',''); store.set('gmodel',$('#gmodel').value.trim()); store.set('contacts',$('#contacts').value); store.set('upi',$('#upi').value); dlg.close(); say('sys','Settings save ho gayi.'); };
 </script>
 </body>
 </html>
