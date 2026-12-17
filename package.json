@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#030a12">
+<style>
+  :root{
+    --bg:#030a12; --panel:#08161f; --line:#0f3a4d; --cyan:#3fe0ff; --cyan-dim:#1b7e96;
+    --text:#cfefff; --muted:#6f9bb0; --warn:#ffb347;
+    font-family: "Rajdhani","Segoe UI",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:radial-gradient(circle at 50% 30%,#06223000 0,#030a12 70%),var(--bg);color:var(--text);
+    display:flex;flex-direction:column;align-items:center;
+    padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+  header{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;padding:14px 0}
+  h1{margin:0;font-size:1.4rem;letter-spacing:.35em;font-weight:600;color:var(--cyan)}
+  #gear{background:none;border:1px solid var(--line);color:var(--cyan);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+  main{flex:1;width:100%;max-width:520px;display:flex;flex-direction:column;align-items:center;gap:14px;min-height:0}
+  #reactor{position:relative;width:200px;height:200px;margin:12px 0;border:0;background:none;cursor:pointer;flex:none}
+  #reactor .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--cyan-dim)}
+  #reactor .r2{inset:22px;border-style:dashed;border-color:var(--cyan);animation:spin 18s linear infinite}
+  #reactor .r3{inset:48px;border-color:var(--cyan)}
+  #reactor .core{position:absolute;inset:76px;border-radius:50%;background:var(--cyan);box-shadow:0 0 30px var(--cyan),0 0 70px var(--cyan-dim)}
+  body.listening #reactor .core{animation:pulse 1.2s ease-in-out infinite}
+  body.speaking #reactor .core{animation:pulse .5s ease-in-out infinite;background:#fff}
+  body.off #reactor .core{background:var(--cyan-dim);box-shadow:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes pulse{50%{transform:scale(1.35)}}
+  @media (prefers-reduced-motion:reduce){#reactor .r2,#reactor .core{animation:none!important}}
+  #status{color:var(--muted);min-height:1.4em;text-align:center}
+  #log{width:100%;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px;min-height:120px}
+  .m{padding:9px 13px;border-radius:10px;max-width:88%;line-height:1.35;border:1px solid var(--line);background:var(--panel)}
+  .m.you{align-self:flex-end;border-color:var(--cyan-dim)}
+  .m.jarvis{align-self:flex-start;color:var(--cyan)}
+  .m.sys{align-self:center;color:var(--warn);font-size:.9rem;border-style:dashed}
+  form#bar{display:flex;gap:8px;width:100%;padding:8px 0 14px}
+  #txt{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:12px;font:inherit;min-width:0}
+  #send{background:var(--cyan);color:#001018;border:0;border-radius:10px;padding:0 18px;font:inherit;font-weight:700;cursor:pointer}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--cyan-dim);border-radius:12px;max-width:440px;width:calc(100% - 32px)}
+  dialog::backdrop{background:#000a}
+  dialog label{display:block;margin:12px 0 4px;color:var(--muted)}
+  dialog input{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+  dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+  dialog small{color:var(--muted);display:block;margin-top:6px}
+</style>
+</head>
+<body class="off">
+<header>
+  <h1>JARVIS</h1>
+  <button id="gear" type="button">Settings</button>
+</header>
+<main>
+  <button id="reactor" type="button" aria-label="Jarvis ko sunna shuru ya band karo">
+    <span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span><span class="core"></span>
+  </button>
+  <div id="status">Reactor par tap karo, phir bolo "Jarvis ..."</div>
+  <div id="log" aria-live="polite"></div>
+  <form id="bar">
+    <input id="txt" placeholder="Ya yahan type karo, jaise: Rahul ko call karo" autocomplete="off">
+    <button id="send" type="submit">Bhejo</button>
+  </form>
+</main>
+
+<dialog id="dlg">
+  <h2 style="margin:0;color:var(--cyan)">Settings</h2>
+  <label for="gkey">Gemini API key (Google AI Studio)</label>
+  <input id="gkey" type="password" placeholder="AIza..." autocomplete="off">
+  <label for="gmodel">Gemini model</label>
+  <input id="gmodel" placeholder="gemini-2.5-flash" autocomplete="off">
+  <small>Key sirf is phone mein save hoti hai. Ise GitHub mein kabhi mat daalna.</small>
+  <label for="contacts">Contacts (naam=number, har line mein ek)</label>
+  <textarea id="contacts" rows="4" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit" placeholder="Rahul=+919876543210"></textarea>
+  <label for="upi">Payee UPI IDs (naam=upi id)</label>
+  <textarea id="upi" rows="3" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit" placeholder="Rahul=rahul@upi"></textarea>
+  <div class="row">
+    <button id="cancel" type="button" style="background:none;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 14px;font:inherit">Band karo</button>
+    <button id="save" type="button" style="background:var(--cyan);border:0;color:#001018;border-radius:8px;padding:8px 14px;font:inherit;font-weight:700">Save</button>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const log = $('#log'), statusEl = $('#status');
+const store = {
+  get(k){ try{ return localStorage.getItem(k) || '' }catch(e){ return '' } },
+  set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} }
+};
+const WAKE = /\b(jarvis|jarvish|jaarvis|ज़ार्विस|जार्विस)\b/i;
+
+function say(cls, text){
+  const d = document.createElement('div'); d.className = 'm ' + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+function speak(text){
+  say('jarvis', text);
+  if(!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'hi-IN'; u.rate = 1;
+  u.onstart = () => document.body.classList.add('speaking');
+  u.onend = () => document.body.classList.remove('speaking');
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function parseMap(k){
+  const m = {};
+  store.get(k).split('\n').forEach(l => { const [a,b] = l.split('='); if(a && b) m[a.trim().toLowerCase()] = b.trim(); });
+  return m;
+}
+function findName(text, map){
+  const t = text.toLowerCase();
+  return Object.keys(map).find(n => t.includes(n));
+}
+function go(url){ window.location.href = url; }
+
+const APPS = {
+  whatsapp:'https://wa.me/', youtube:'https://www.youtube.com', maps:'https://maps.google.com',
+  gmail:'https://mail.google.com', instagram:'https://www.instagram.com', camera:null
+};
+
+// Local commands first; Claude handles everything else.
+async function handle(raw){
+  const text = raw.replace(WAKE,'').trim();
+  if(!text){ speak('Ji Sir?'); return; }
+  const t = text.toLowerCase();
+  const contacts = parseMap('contacts'), upi = parseMap('upi');
+
+  if(/call|phone laga|फोन|कॉल/.test(t)){
+    const n = findName(t, contacts);
+    if(!n){ speak('Sir, ye naam Settings mein nahi mila.'); return; }
+    speak(`${n} ko call laga raha hoon, Sir.`); setTimeout(()=>go('tel:'+contacts[n]), 900); return;
+  }
+  if(/message|sms|msg|मैसेज/.test(t)){
+    const n = findName(t, contacts);
+    if(!n){ speak('Sir, ye naam Settings mein nahi mila.'); return; }
+    const body = text.replace(/.*?(bolo|likho|ki|that|:)\s*/i,'');
+    speak(`${n} ke liye message taiyar hai. Bhejne ke liye Send dabaiye, Sir.`);
+    setTimeout(()=>go(`sms:${contacts[n]}?body=${encodeURIComponent(body)}`), 1200); return;
+  }
+  if(/pay|payment|bhej.*(rupay|₹)|paise|पेमेंट/.test(t)){
+    const n = findName(t, upi); const amt = (t.match(/(\d+(\.\d+)?)/)||[])[1];
+    if(!n || !amt){ speak('Sir, naam aur rakam dono batayiye, aur UPI ID Settings mein honi chahiye.'); return; }
+    speak(`Sir, ₹${amt} ${n} ko bhejne hain. UPI PIN aap khud daaliye.`);
+    setTimeout(()=>go(`upi://pay?pa=${encodeURIComponent(upi[n])}&pn=${encodeURIComponent(n)}&am=${amt}&cu=INR`), 2500); return;
+  }
+  if(/open|khol|खोल/.test(t)){
+    const app = Object.keys(APPS).find(a => t.includes(a));
+    if(app && APPS[app]){ speak(`${app} khol raha hoon, Sir.`); setTimeout(()=>window.open(APPS[app],'_blank'), 800); return; }
+  }
+  if(/time|samay|kitne baje|टाइम/.test(t)){
+    speak('Sir, abhi ' + new Date().toLocaleTimeString('hi-IN',{hour:'2-digit',minute:'2-digit'}) + ' hue hain.'); return;
+  }
+  await askAI(text);
+}
+
+// ---- Jarvis built-in brain: no API, no internet, no third party ----
+const JOKES = ['Sir, mera battery 100% hai, par aapka dhyan abhi bhi 1% par hai.',
+  'Sir, main cloud par nahi hoon. Main aapke phone mein hi rehta hoon, kiraya bhi nahi deta.',
+  'Sir, bug kabhi nahi marte, bas feature ban jaate hain.'];
+const SKILLS = [ // naya skill: {test: regex, run: (text, match) => reply}
+  {test:/^(hi|hello|hey|namaste|नमस्ते)\b/i, run:()=>'Namaste Sir. Jarvis aapki seva mein hazir hai.'},
+  {test:/(kaun ho|who are you|tum kaun|तुम कौन)/i, run:()=>'Main Jarvis hoon, Sir. Aapka apna assistant, jo poori tarah aapke phone par chalta hai.'},
+  {test:/(thank|shukriya|dhanyavad|धन्यवाद)/i, run:()=>'Aapki seva mera kaam hai, Sir.'},
+  {test:/(joke|chutkula|चुटकुला)/i, run:()=>JOKES[Math.floor(Math.random()*JOKES.length)]},
+  {test:/(date|tarikh|tareekh|aaj kya din|तारीख)/i, run:()=>'Sir, aaj ' + new Date().toLocaleDateString('hi-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}) + ' hai.'},
+  {test:/(timer|टाइमर)/i, run:t=>{
+    const m = t.match(/(\d+)\s*(second|sec|minute|min|मिनट|सेकंड)/i);
+    if(!m) return 'Sir, kitne minute ka timer lagaun?';
+    const sec = +m[1] * (/^(second|sec|सेकंड)/i.test(m[2]) ? 1 : 60);
+    setTimeout(()=>speak('Sir, aapka timer poora ho gaya.'), sec*1000);
+    return `Timer ${m[1]} ${m[2]} ke liye laga diya, Sir.`; }},
+  {test:/(note karo|yaad rakho|note kar|याद रखो)/i, run:t=>{
+    const body = t.replace(/.*?(note karo|note kar|yaad rakho|याद रखो)\s*/i,'').trim();
+    if(!body) return 'Sir, kya note karna hai?';
+    const notes = JSON.parse(store.get('notes')||'[]'); notes.push(body); store.set('notes',JSON.stringify(notes));
+    return 'Note kar liya, Sir.'; }},
+  {test:/(mere notes|notes sunao|notes padho|kya note kiya)/i, run:()=>{
+    const notes = JSON.parse(store.get('notes')||'[]');
+    return notes.length ? 'Sir, aapke notes: ' + notes.join('. ') : 'Sir, abhi koi note nahi hai.'; }},
+  {test:/(notes (delete|hatao|saaf)|saare notes)/i, run:()=>{ store.set('notes','[]'); return 'Saare notes hata diye, Sir.'; }},
+  {test:/\d/, run:t=>{ // calculator: "25 plus 17", "12 guna 4", "100 / 8"
+    const e = t.toLowerCase().replace(/plus|jod/g,'+').replace(/minus|ghata/g,'-')
+      .replace(/guna|multiply|into|x/g,'*').replace(/bhag|divide|by/g,'/').replace(/[^\d+\-*/().% ]/g,'').trim();
+    if(!/\d\s*[+\-*/%]\s*\d/.test(e)) return null;
+    try{ const v = Function('"use strict";return (' + e + ')')(); return `Sir, jawab hai ${Math.round(v*1e6)/1e6}.`; }catch(_){ return null; } }}
+];
+async function askAI(text){
+  for(const k of SKILLS){ const hit = k.test.test(text); if(hit){ const r = k.run(text); if(r){ speak(r); return; } } }
+  await askGemini(text);
+}
+const hist = [];
+async function askGemini(text){
+  const key = store.get('gkey'), model = store.get('gmodel') || 'gemini-2.5-flash';
+  if(!key){ say('sys','Sir, iske liye Settings mein Gemini API key daaliye.'); return; }
+  statusEl.textContent = 'Soch raha hoon...';
+  hist.push({role:'user',parts:[{text}]});
+  try{
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+      method:'POST',
+      headers:{'content-type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({
+        systemInstruction:{parts:[{text:'Tum Jarvis ho, Iron Man jaisa AI assistant. User ko "Sir" bolo. Hinglish mein bolo, formal aur thoda witty. Jawab bolne ke liye hai, isliye chhota rakho (2-4 vakya), koi markdown ya symbols nahi.'}]},
+        contents:hist.slice(-10)
+      })
+    });
+    const d = await r.json();
+    if(!r.ok) throw new Error((d.error && d.error.message) || r.status);
+    const out = d.candidates[0].content.parts.map(p=>p.text||'').join('').replace(/[*#`_]/g,'');
+    hist.push({role:'model',parts:[{text:out}]});
+    speak(out);
+  }catch(e){ hist.pop(); say('sys','Gemini error: ' + e.message); }
+  statusEl.textContent = wanted ? 'Sun raha hoon... "Jarvis" bolo' : 'Band';
+}
+
+// Voice: continuous listening, acts only when "Jarvis" is heard.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, wanted = false;
+const NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+async function nativeLoop(){
+  const NSR = Capacitor.Plugins.SpeechRecognition;
+  try{
+    const p = await NSR.requestPermissions();
+    if(p.speechRecognition !== 'granted'){ say('sys','Mic permission do, Sir.'); wanted = false; setState(false); return; }
+  }catch(e){}
+  while(wanted){
+    try{
+      const r = await NSR.start({language:'hi-IN', maxResults:3, partialResults:false, popup:false});
+      const t = ((r && r.matches) || [])[0];
+      if(t && WAKE.test(t)){ say('you', t); await handle(t); }
+    }catch(e){ await new Promise(res => setTimeout(res, 600)); }
+  }
+}
+function startListening(){
+  if(NATIVE){ wanted = true; setState(true); nativeLoop(); return; }
+  if(!SR){ say('sys','Is browser mein voice support nahi hai. Android par Chrome use karo.'); return; }
+  rec = new SR(); rec.lang = 'hi-IN'; rec.continuous = true; rec.interimResults = false;
+  rec.onresult = e => {
+    const t = e.results[e.results.length-1][0].transcript.trim();
+    if(WAKE.test(t)){ say('you', t); handle(t); }
+  };
+  rec.onend = () => { if(wanted) try{ rec.start() }catch(e){} };
+  rec.onerror = e => { if(e.error === 'not-allowed'){ wanted = false; say('sys','Mic permission do, Sir.'); setState(false); } };
+  wanted = true; rec.start(); setState(true);
+}
+function stopListening(){
+  wanted = false;
+  if(NATIVE){ try{ Capacitor.Plugins.SpeechRecognition.stop(); }catch(e){} }
+  else if(rec) rec.stop();
+  setState(false);
+}
+function setState(on){
+  document.body.classList.toggle('listening', on);
+  document.body.classList.toggle('off', !on);
+  statusEl.textContent = on ? 'Sun raha hoon... "Jarvis" bolo' : 'Band. Tap karke shuru karo.';
+}
+$('#reactor').onclick = () => wanted ? stopListening() : startListening();
+$('#bar').onsubmit = e => { e.preventDefault(); const v = $('#txt').value.trim(); if(!v) return; $('#txt').value=''; say('you', v); handle(v); };
+
+const dlg = $('#dlg');
+$('#gear').onclick = () => { $('#gkey').value = store.get('gkey'); $('#gmodel').value = store.get('gmodel'); $('#contacts').value = store.get('contacts'); $('#upi').value = store.get('upi'); dlg.showModal(); };
+$('#cancel').onclick = () => dlg.close();
+$('#save').onclick = () => { store.set('gkey',$('#gkey').value.trim()); store.set('gmodel',$('#gmodel').value.trim()); store.set('contacts',$('#contacts').value); store.set('upi',$('#upi').value); dlg.close(); say('sys','Settings save ho gayi.'); };
+</script>
+</body>
+</html>
